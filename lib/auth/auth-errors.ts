@@ -37,10 +37,18 @@ export function loginErrorMessage(error: unknown): string {
   return "Nie udało się zalogować. Jeśli konto jest nowe, najpierw potwierdź adres e-mail linkiem z wiadomości od nas."
 }
 
+/**
+ * Zajęty adres albo numer to 409, błąd walidacji 400 — core-api podaje w `detail` powód
+ * (np. „Konto z tym adresem e-mail czeka na potwierdzenie…”). Bez opisu — ogólny komunikat.
+ */
 export function registerErrorMessage(error: unknown): string {
   const status = httpStatus(error)
   if (status === undefined) return GENERIC
   if (status === null) return OFFLINE
+  if (status === 400 || status === 409) {
+    const detail = problemDetail(error)
+    if (detail) return detail
+  }
   return "Nie udało się założyć konta. Jeśli masz już konto na ten adres e-mail, zaloguj się."
 }
 
