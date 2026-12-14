@@ -16,6 +16,7 @@ vi.mock("@/lib/api-client", () => ({
 
 import {
   activateSensor,
+  lookupSensor,
   assignSensorToAnimal,
   getAssignableSensors,
   getFarmSensors,
@@ -62,16 +63,28 @@ describe("api/sensors", () => {
     expect(get).toHaveBeenCalledWith("/sensors/assignable", { params: {} })
   })
 
-  it("aktywuje czujnik danymi z etykiety bez zbędnych spacji", async () => {
-    post.mockResolvedValue({ data: { devEui: "0080e115061bf535", status: "ACTIVE" } })
+  it("sprawdza czujnik tokenem w treści żądania", async () => {
+    post.mockResolvedValue({ data: { devEui: "0080e115061bf535", status: "IN_STOCK" } })
 
-    const sensor = await activateSensor(" 00:80:E1:15:06:1B:F5:35 ", " 7KQ4M-X2PDR ")
+    const sensor = await lookupSensor(" K7M2-Q9XR-T4PW-H3NB ")
+
+    expect(post).toHaveBeenCalledWith("/sensors/lookup", { token: "K7M2-Q9XR-T4PW-H3NB" })
+    expect(sensor.status).toBe("IN_STOCK")
+  })
+
+  it("aktywuje czujnik tokenem z etykiety z przypisaniem do krowy", async () => {
+    post.mockResolvedValue({
+      data: { devEui: "0080e115061bf535", status: "ACTIVE", boxState: "PENDING" },
+    })
+
+    const sensor = await activateSensor(" K7M2-Q9XR-T4PW-H3NB ", "cow-1")
 
     expect(post).toHaveBeenCalledWith("/sensors/activate", {
-      devEui: "00:80:E1:15:06:1B:F5:35",
-      activationCode: "7KQ4M-X2PDR",
+      token: "K7M2-Q9XR-T4PW-H3NB",
+      channel: "CODE",
+      animalId: "cow-1",
     })
-    expect(sensor.status).toBe("ACTIVE")
+    expect(sensor.boxState).toBe("PENDING")
   })
 
   it("przypisuje czujnik krowie", async () => {

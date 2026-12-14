@@ -14,10 +14,11 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { activateSensor } from "@/lib/api/sensors"
+import { activateSensor, lookupSensor } from "@/lib/api/sensors"
 import { apiErrorMessage } from "@/lib/api-error"
 import type { FarmSensor } from "@/lib/types/sensor.types"
-import { formatDevEui } from "./sensor-utils"
+import { CowSelect } from "./CowSelect"
+import { formatDevEui, formatSensorToken } from "./sensor-utils"
 
 interface ActivateSensorDialogProps {
   open: boolean
@@ -27,25 +28,26 @@ interface ActivateSensorDialogProps {
 }
 
 /**
- * Aktywacja zakupionego czujnika w gospodarstwie.
+ * Aktywacja czujnika w gospodarstwie — ręczny odpowiednik skanu NFC / QR w aplikacji mobilnej.
  *
- * Web-app przyjmuje DevEUI i kod aktywacyjny wpisane z etykiety. Aplikacja mobilna odczyta
- * te same dwie wartości z kodu QR / NFC i wyśle je na ten sam endpoint — ten dialog jest
- * ręcznym odpowiednikiem skanu.
+ * Dwa kroki: kod z etykiety jest najpierw sprawdzany w rejestrze, potem hodowca wybiera krowę.
+ * Aktywacja i przypisanie to jedno wywołanie — czujnika nie da się aktywować bez krowy.
  */
 export function ActivateSensorDialog({
   open,
   onOpenChange,
   onActivated,
 }: ActivateSensorDialogProps) {
-  const [devEui, setDevEui] = useState("")
-  const [code, setCode] = useState("")
+  const [token, setToken] = useState("")
+  const [sensor, setSensor] = useState<FarmSensor | null>(null)
+  const [animalId, setAnimalId] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const reset = () => {
-    setDevEui("")
-    setCode("")
+    setToken("")
+    setSensor(null)
+    setAnimalId("")
     setError(null)
     setIsSubmitting(false)
   }
@@ -55,25 +57,62 @@ export function ActivateSensorDialog({
     onOpenChange(next)
   }
 
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault()
+  const backToCode = () => {
+    setSensor(null)
+    setAnimalId("")
+    setError(null)
+  }
+
+  const handleLookup = async () => {
     setIsSubmitting(true)
     setError(null)
     try {
-      const sensor = await activateSensor(devEui, code)
-      toast.success(`Czujnik ${formatDevEui(sensor.devEui)} jest w Twoim gospodarstwie.`)
-      onActivated(sensor)
-      handleOpenChange(false)
+      setSensor(await lookupSensor(token))
     } catch (err) {
-      console.error("Nie udało się aktywować czujnika:", err)
-      setError(
-        apiErrorMessage(err, "Nie udało się aktywować czujnika. Spróbuj ponownie.")
-      )
+      console.error("Nie udało się sprawdzić czujnika:", err)
+      setError(apiErrorMessage(err, "Nie udało się sprawdzić czujnika. Spróbuj ponownie."))
+    } finally {
       setIsSubmitting(false)
     }
   }
 
-  const canSubmit = devEui.trim() !== "" && code.trim() !== "" && !isSubmitting
+  const handleActivate = async () => {
+    setIsSubmitting(true)
+    setError(null)
+    try {
+      const activated = await activateSensor(token, animalId, "CODE")
+      const cow = activated.assignedAnimal?.name
+      toast.success(
+        cow
+          ? `Czujnik ${formatDevEui(activated.devEui)} jest na krowie ${cow}.`
+          : `Czujnik ${formatDevEui(activated.devEui)} jest w Twoim gospodarstwie.`,
+        {
+          description:
+            activated.boxState === "PENDING"
+              ? "Zagroda Box skonfiguruje go automatycznie — zwykle zajmuje to kilka minut."
+              : undefined,
+        }
+      )
+      onActivated(activated)
+      handleOpenChange(false)
+    } catch (err) {
+      console.error("Nie udało się aktywować czujnika:", err)
+      setError(apiErrorMessage(err, "Nie udało się aktywować czujnika. Spróbuj ponownie."))
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault()
+    if (sensor) handleActivate()
+    else handleLookup()
+  }
+
+  /** Czujnik, który krowa już nosi — nie ma czego aktywować. */
+  const wornBy = sensor?.status === "ACTIVE" ? sensor.assignedAnimal : null
+  const canSubmit = sensor
+    ? !wornBy && animalId !== "" && !isSubmitting
+    : token.trim() !== "" && !isSubmitting
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -82,41 +121,63 @@ export function ActivateSensorDialog({
           <DialogHeader>
             <DialogTitle>Aktywuj czujnik</DialogTitle>
             <DialogDescription>
-              Przepisz dane z etykiety na czujniku. Po aktywacji czujnik trafi do
-              puli gospodarstwa i przypiszesz go do krowy.
+              {sensor
+                ? "Wybierz krowę, która będzie nosić czujnik. Bez krowy czujnika nie da się aktywować."
+                : "Przepisz kod z etykiety na czujniku. Sprawdzimy go, a potem przypiszesz czujnik do krowy."}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-2">
-            <Label htmlFor="sensor-dev-eui">DevEUI</Label>
-            <Input
-              id="sensor-dev-eui"
-              placeholder="00:80:E1:15:06:1B:F5:35"
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono"
-              value={devEui}
-              onChange={(e) => setDevEui(e.target.value)}
-            />
-          </div>
+          {sensor ? (
+            <>
+              <div className="rounded-md border px-3 py-2">
+                <div className="font-mono text-sm font-semibold">
+                  {formatDevEui(sensor.devEui)}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {[sensor.model, formatSensorToken(token)].filter(Boolean).join(" · ")}
+                </div>
+              </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="sensor-activation-code">Kod aktywacyjny</Label>
-            <Input
-              id="sensor-activation-code"
-              placeholder="XXXXX-XXXXX"
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono uppercase"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </div>
+              {wornBy ? (
+                <p className="text-sm">
+                  Ten czujnik jest już w Twoim gospodarstwie i nosi go krowa{" "}
+                  <span className="font-semibold">{wornBy.name}</span>.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="sensor-cow">Krowa</Label>
+                  <CowSelect
+                    id="sensor-cow"
+                    value={animalId}
+                    onChange={setAnimalId}
+                    disabled={isSubmitting}
+                  />
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="sensor-token">Kod czujnika</Label>
+                <Input
+                  id="sensor-token"
+                  placeholder="XXXX-XXXX-XXXX-XXXX"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={32}
+                  className="font-mono uppercase"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  onBlur={() => setToken((current) => formatSensorToken(current))}
+                />
+              </div>
 
-          <p className="flex items-start gap-2 text-xs text-muted-foreground">
-            <QrCode className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            W aplikacji mobilnej oba pola uzupełni skan kodu QR lub NFC z czujnika.
-          </p>
+              <p className="flex items-start gap-2 text-xs text-muted-foreground">
+                <QrCode className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                W aplikacji mobilnej wystarczy przyłożyć telefon do czujnika albo zeskanować kod QR.
+              </p>
+            </>
+          )}
 
           {error && (
             <p
@@ -129,17 +190,25 @@ export function ActivateSensorDialog({
           )}
 
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => handleOpenChange(false)}
-            >
-              Anuluj
-            </Button>
-            <Button type="submit" disabled={!canSubmit} className="gap-2">
-              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              Aktywuj
-            </Button>
+            {sensor ? (
+              <Button type="button" variant="outline" onClick={backToCode} disabled={isSubmitting}>
+                Zmień kod
+              </Button>
+            ) : (
+              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
+                Anuluj
+              </Button>
+            )}
+            {wornBy ? (
+              <Button type="button" onClick={() => handleOpenChange(false)}>
+                Zamknij
+              </Button>
+            ) : (
+              <Button type="submit" disabled={!canSubmit} className="gap-2">
+                {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {sensor ? "Aktywuj" : "Sprawdź"}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
