@@ -4,6 +4,15 @@ export type SensorType = "ANIMAL" | "ENVIRONMENT"
 /** Stan w rejestrze platformy; w puli gospodarstwa widać wyłącznie ACTIVE. */
 export type SensorStatus = "IN_STOCK" | "ACTIVE"
 
+/**
+ * Stan czujnika na Zagroda Box gospodarstwa. PENDING od aktywacji do potwierdzenia przez box
+ * w telemetrii; null — czujnik nie przeszedł jeszcze aktywacji.
+ */
+export type SensorBoxState = "PENDING" | "PROVISIONED" | "ERROR"
+
+/** Skąd hodowca wziął token: tag NFC, kod QR albo przepisany z etykiety. */
+export type ActivationChannel = "NFC" | "QR" | "CODE"
+
 /** Zdrowie wyliczone przez backend z telemetrii (te same progi co popover „Status urządzeń"). */
 export type SensorConnectionStatus = "ONLINE" | "WARNING" | "OFFLINE"
 
@@ -14,6 +23,7 @@ export interface FarmSensor {
   type: SensorType
   model: string | null
   status: SensorStatus
+  boxState: SensorBoxState | null
   activatedAt: string | null // ISO datetime
   assignedAnimal: {
     id: string

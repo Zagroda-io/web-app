@@ -1,5 +1,6 @@
 import apiClient from "@/lib/api-client"
 import type {
+  ActivationChannel,
   FarmSensor,
   SensorAssignmentFilter,
   SensorHealthFilter,
@@ -48,17 +49,32 @@ export async function getAssignableSensors(
 }
 
 /**
- * Aktywuje zakupiony czujnik w gospodarstwie — DevEUI i kod z etykiety.
- * Aplikacja mobilna wyśle te same dwie wartości odczytane z QR / NFC.
+ * Pierwszy krok aktywacji: czujnik po tokenie z etykiety, do pokazania przed wyborem krowy.
+ * `IN_STOCK` — czeka na aktywację; `ACTIVE` — jest już w gospodarstwie. Niczego nie zmienia.
+ * POST /api/v1/sensors/lookup
+ */
+export async function lookupSensor(token: string): Promise<FarmSensor> {
+  const response = await apiClient.post<FarmSensor>("/sensors/lookup", {
+    token: token.trim(),
+  })
+  return response.data
+}
+
+/**
+ * Aktywuje czujnik w aktywnym gospodarstwie i przypisuje go krowie — bez krowy aktywacja nie
+ * jest możliwa. Czujnik wraca z `boxState = PENDING`, dopóki Zagroda Box go nie skonfiguruje.
+ * Powtórka dla krowy, która już nosi ten czujnik, zwraca go bez zmian.
  * POST /api/v1/sensors/activate
  */
 export async function activateSensor(
-  devEui: string,
-  activationCode: string
+  token: string,
+  animalId: string,
+  channel: ActivationChannel = "CODE"
 ): Promise<FarmSensor> {
   const response = await apiClient.post<FarmSensor>("/sensors/activate", {
-    devEui: devEui.trim(),
-    activationCode: activationCode.trim(),
+    token: token.trim(),
+    channel,
+    animalId,
   })
   return response.data
 }

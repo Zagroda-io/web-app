@@ -137,6 +137,7 @@ function legacyOption(devEui: string): FarmSensor {
     type: "ANIMAL",
     model: null,
     status: "ACTIVE",
+    boxState: null,
     activatedAt: null,
     assignedAnimal: null,
     connectionStatus: null,

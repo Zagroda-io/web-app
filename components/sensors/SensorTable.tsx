@@ -14,7 +14,7 @@ import {
 import { cn } from "@/lib/utils"
 import { formatRelativeDate } from "@/lib/utils/date-utils"
 import type { FarmSensor } from "@/lib/types/sensor.types"
-import { connectionMeta, formatDevEui, signalLabel } from "./sensor-utils"
+import { formatDevEui, sensorStateMeta, signalLabel } from "./sensor-utils"
 
 const TYPE_LABELS: Record<FarmSensor["type"], string> = {
   ANIMAL: "Zwierzęcy",
@@ -49,7 +49,7 @@ export function SensorTable({ sensors }: { sensors: FarmSensor[] }) {
  * Krowa w pierwszej kolumnie: hodowca myśli „co z obrożą Mućki", a nie „co z 0080E115…".
  */
 function SensorRow({ sensor }: { sensor: FarmSensor }) {
-  const connection = connectionMeta(sensor.connectionStatus)
+  const connection = sensorStateMeta(sensor)
   const lowBattery = sensor.batteryPct !== null && sensor.batteryPct < 20
 
   return (

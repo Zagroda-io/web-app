@@ -26,6 +26,7 @@ function sensor(devEui: string, cow: string | null): FarmSensor {
     type: "ANIMAL",
     model: null,
     status: "ACTIVE",
+    boxState: "PROVISIONED",
     activatedAt: "2026-09-16T08:00:00Z",
     assignedAnimal: cow ? { id: `cow-${cow}`, name: cow, earTagNumber: "PL005432167891" } : null,
     connectionStatus: "ONLINE",

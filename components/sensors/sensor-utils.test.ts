@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { connectionMeta, formatDevEui, signalLabel } from "./sensor-utils"
+import {
+  connectionMeta,
+  formatDevEui,
+  formatSensorToken,
+  sensorStateMeta,
+  signalLabel,
+} from "./sensor-utils"
 
 describe("formatDevEui", () => {
   it("formatuje DevEUI jak na etykiecie", () => {
@@ -20,6 +26,37 @@ describe("connectionMeta", () => {
     expect(connectionMeta("ONLINE").label).toBe("Online")
     expect(connectionMeta("WARNING").label).toBe("Niska bateria")
     expect(connectionMeta("OFFLINE").label).toBe("Offline")
+  })
+})
+
+describe("sensorStateMeta", () => {
+  it("czujnik czekający na Zagroda Box pokazuje konfigurację zamiast „Brak danych”", () => {
+    expect(sensorStateMeta({ boxState: "PENDING", connectionStatus: null }).label).toBe(
+      "Konfiguracja"
+    )
+  })
+
+  it("błąd Boxa wygrywa z telemetrią", () => {
+    expect(sensorStateMeta({ boxState: "ERROR", connectionStatus: "ONLINE" }).label).toBe(
+      "Błąd Boxa"
+    )
+  })
+
+  it("po potwierdzeniu przez Box liczy się telemetria", () => {
+    expect(sensorStateMeta({ boxState: "PROVISIONED", connectionStatus: "ONLINE" }).label).toBe(
+      "Online"
+    )
+    expect(sensorStateMeta({ boxState: null, connectionStatus: null }).label).toBe("Brak danych")
+  })
+})
+
+describe("formatSensorToken", () => {
+  it("grupuje token po 4 znaki wielkimi literami", () => {
+    expect(formatSensorToken("k7m2 q9xr-t4pwh3nb")).toBe("K7M2-Q9XR-T4PW-H3NB")
+  })
+
+  it("niepełnego tokenu nie grupuje", () => {
+    expect(formatSensorToken("k7m2-q9")).toBe("K7M2Q9")
   })
 })
 
